@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoGuard — Geofence Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --card: #161a22;
+    --border: #1e2330;
+    --accent: #00e5a0;
+    --accent2: #ff4d6d;
+    --accent3: #4d9eff;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --warn: #ffb347;
+    --font-head: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    height: 56px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 100;
+  }
+  .topbar-logo {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    color: var(--accent);
+  }
+  .topbar-logo span { color: var(--text); }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .status-pill {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(0,229,160,0.08);
+    border: 1px solid rgba(0,229,160,0.2);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 11px;
+    color: var(--accent);
+    font-family: var(--font-mono);
+  }
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+  .btn {
+    padding: 7px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-accent {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn-accent:hover { background: #00c98d; color: #000; }
+
+  /* ── MAIN LAYOUT ── */
+  .main {
+    display: grid;
+    grid-template-columns: 300px 1fr 280px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── LEFT PANEL ── */
+  .panel {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-head);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-body { flex: 1; overflow-y: auto; padding: 16px; }
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ── ZONE CREATION ── */
+  .form-group { margin-bottom: 14px; }
+  .form-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    display: block;
+  }
+  .form-input {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  .form-input::placeholder { color: var(--muted); }
+
+  .radius-display {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .radius-val {
+    font-family: var(--font-head);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  input[type=range] {
+    width: 100%;
+    accent-color: var(--accent);
+    height: 4px;
+    cursor: pointer;
+  }
+
+  .color-row { display: flex; gap: 8px; }
+  .color-swatch {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .color-swatch:hover { transform: scale(1.15); }
+  .color-swatch.selected { border-color: #fff; }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 16px 0;
+  }
+
+  /* ── ZONE LIST ── */
+  .zone-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.1s;
+    position: relative;
+    overflow: hidden;
+  }
+  .zone-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    border-radius: 3px 0 0 3px;
+  }
+  .zone-card:hover { border-color: rgba(255,255,255,0.15); transform: translateX(2px); }
+  .zone-card.active { border-color: var(--accent); }
+  .zone-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .zone-name {
+    font-family: var(--font-head);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .zone-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .badge-inside { background: rgba(0,229,160,0.15); color: var(--accent); }
+  .badge-outside { background: rgba(107,114,128,0.15); color: var(--muted); }
+  .zone-meta {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    gap: 12px;
+  }
+  .zone-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .zone-btn {
+    font-size: 10px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    transition: all 0.2s;
+  }
+  .zone-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  /* ── MAP ── */
+  #map {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    z-index: 1;
+  }
+  .map-overlay {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 500;
+    display: flex;
+    gap: 8px;
+  }
+  .map-container { position: relative; flex: 1; }
+  .map-hint {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 500;
+    background: rgba(10,12,16,0.85);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 7px 16px;
+    font-size: 12px;
+    color: var(--muted);
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+    transition: opacity 0.3s;
+  }
+  .map-hint.hide { opacity: 0; pointer-events: none; }
+
+  /* ── RIGHT PANEL ── */
+  .right-panel {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── NOTIFICATIONS ── */
+  .notif-list { flex: 1; overflow-y: auto; padding: 12px; }
+  .notif-item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    animation: slideIn 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .notif-item.enter { border-color: rgba(0,229,160,0.3); }
+  .notif-item.exit  { border-color: rgba(255,77,109,0.3); }
+  .notif-icon {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .notif-icon.enter-icon { background: rgba(0,229,160,0.15); }
+  .notif-icon.exit-icon  { background: rgba(255,77,109,0.15); }
+  .notif-content { flex: 1; }
+  .notif-title { font-size: 12px; font-weight: 500; margin-bottom: 3px; }
+  .notif-time { font-size: 10px; color: var(--muted); }
+  .notif-zone { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .no-notifs {
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 40px 20px;
+    line-height: 1.8;
+  }
+
+  /* ── STATS ROW ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .stat-box {
+    background: var(--surface);
+    padding: 12px 16px;
+    text-align: center;
+  }
+  .stat-val {
+    font-family: var(--font-head);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+  .stat-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-top: 2px; }
+
+  /* ── TOAST ── */
+  .toast-container {
+    position: fixed;
+    top: 70px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    min-width: 260px;
+    max-width: 320px;
+    animation: toastIn 0.3s ease;
+    pointer-events: all;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .toast.enter-toast { border-color: rgba(0,229,160,0.4); }
+  .toast.exit-toast  { border-color: rgba(255,77,109,0.4); }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateX(40px) scale(0.95); }
+    to   { opacity: 1; transform: translateX(0) scale(1); }
+  }
+  .toast-icon { font-size: 20px; }
+  .toast-body { flex: 1; }
+  .toast-title { font-family: var(--font-head); font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+  .toast-sub { font-size: 11px; color: var(--muted); }
+  .toast-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 0 2px; }
+  .toast-close:hover { color: var(--text); }
+
+  /* ── MY LOCATION MARKER ── */
+  .my-loc-pulse {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--accent3);
+    border: 3px solid white;
+    box-shadow: 0 0 0 6px rgba(77,158,255,0.2);
+    animation: locPulse 2s infinite;
+  }
+  @keyframes locPulse {
+    0%,100% { box-shadow: 0 0 0 6px rgba(77,158,255,0.2); }
+    50%      { box-shadow: 0 0 0 12px rgba(77,158,255,0.05); }
+  }
+
+  /* Leaflet overrides */
+  .leaflet-container { background: #0d1117 !important; }
+  .leaflet-tile { filter: brightness(0.85) saturate(0.7) hue-rotate(190deg); }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    text-align: center;
+    padding: 20px;
+    gap: 8px;
+    color: var(--muted);
+  }
+  .empty-icon { font-size: 36px; margin-bottom: 6px; }
+  .empty-title { font-family: var(--font-head); font-size: 14px; color: var(--text); }
+  .empty-sub { font-size: 11px; line-height: 1.6; }
+
+  .badge-count {
+    background: var(--accent2);
+    color: #fff;
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .simulate-section {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .simulate-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: block;
+  }
+  .sim-btns { display: flex; gap: 6px; }
+  .sim-btn {
+    flex: 1;
+    padding: 7px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  .sim-enter { color: var(--accent); border-color: rgba(0,229,160,0.3); }
+  .sim-enter:hover { background: rgba(0,229,160,0.1); }
+  .sim-exit  { color: var(--accent2); border-color: rgba(255,77,109,0.3); }
+  .sim-exit:hover { background: rgba(255,77,109,0.1); }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-logo">Geo<span>Guard</span></div>
+  <div class="topbar-right">
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      <span id="gps-status">Locating...</span>
+    </div>
+    <button class="btn" onclick="requestLocation()">📍 My Location</button>
+    <button class="btn btn-accent" onclick="startAddingZone()">+ Add Zone</button>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="main">
+
+  <!-- LEFT: Zone Manager -->
+  <div class="panel">
+    <div class="panel-header">
+      Zones
+      <span class="badge-count" id="zone-count">0</span>
+    </div>
+    <div class="panel-body" id="left-panel-body">
+
+      <!-- Create Zone Form (hidden by default) -->
+      <div id="create-form" style="display:none;">
+        <div style="font-family:var(--font-head);font-size:13px;font-weight:700;margin-bottom:14px;color:var(--accent);">
+          ✦ New Zone
+        </div>
+        <div class="form-group">
+          <label class="form-label">Zone Name</label>
+          <input class="form-input" id="zone-name" placeholder="e.g. Home, Office..." />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Radius</label>
+          <div class="radius-display">
+            <span class="radius-val" id="radius-display">50m</span>
+            <span style="font-size:11px;color:var(--muted);">drag slider</span>
+          </div>
+          <input type="range" id="radius-range" min="10" max="2000" value="50" oninput="updateRadius(this.value)"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Color</label>
+          <div class="color-row" id="color-row">
+            <div class="color-swatch selected" style="background:#00e5a0" data-color="#00e5a0" onclick="selectColor(this)"></div>
+            <div class="color-swatch" style="background:#4d9eff" data-color="#4d9eff" onclick="selectColor(this)"></div>
+            <div class="color-swatch" style="background:#ff4d6d" data-color="#ff4d6d" onclick="selectColor(this)"></div>
+            <div class="color-swatch" style="background:#ffb347" data-color="#ffb347" onclick="selectColor(this)"></div>
+            <div class="color-swatch" style="background:#c97bff" data-color="#c97bff" onclick="selectColor(this)"></div>
+            <div class="color-swatch" style="background:#ff6b6b" data-color="#ff6b6b" onclick="selectColor(this)"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button class="btn" style="flex:1" onclick="cancelAdd()">Cancel</button>
+          <button class="btn btn-accent" style="flex:1" onclick="confirmZone()">Save Zone</button>
+        </div>
+        <div class="divider"></div>
+        <div style="font-size:11px;color:var(--muted);text-align:center;line-height:1.7;">
+          📌 Click anywhere on the map<br>to place this zone's center
+        </div>
+      </div>
+
+      <!-- Zone List -->
+      <div id="zone-list">
+        <div class="empty-state" id="empty-zones">
+          <div class="empty-icon">🗺️</div>
+          <div class="empty-title">No zones yet</div>
+          <div class="empty-sub">Click "+ Add Zone" to create<br>your first geofence area</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Stats at bottom -->
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-val" id="stat-zones">0</div>
+        <div class="stat-lbl">Zones</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="stat-inside">0</div>
+        <div class="stat-lbl">Inside</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="stat-events">0</div>
+        <div class="stat-lbl">Events</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER: Map -->
+  <div class="map-container">
+    <div id="map-hint" class="map-hint">Click on the map to set a zone center</div>
+    <div id="map"></div>
+  </div>
+
+  <!-- RIGHT: Notifications -->
+  <div class="right-panel">
+    <div class="panel-header">
+      Activity Log
+      <button class="zone-btn" onclick="clearNotifs()" style="font-size:10px;">Clear</button>
+    </div>
+    <div class="notif-list" id="notif-list">
+      <div class="no-notifs" id="no-notifs">
+        🔔<br><br>No activity yet.<br>Add zones and move your<br>location to see events here.
+      </div>
+    </div>
+
+    <!-- Simulate Section -->
+    <div class="simulate-section">
+      <span class="simulate-label">Simulate Movement</span>
+      <div class="sim-btns">
+        <button class="sim-btn sim-enter" onclick="simulateEnter()">→ Enter Zone</button>
+        <button class="sim-btn sim-exit"  onclick="simulateExit()">← Exit Zone</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+// ── STATE ──
+const state = {
+  zones: [],
+  userLat: null,
+  userLng: null,
+  addingZone: false,
+  pendingZoneLatLng: null,
+  selectedColor: '#00e5a0',
+  eventCount: 0,
+  notifications: [],
+  watchId: null,
+};
+
+// ── MAP SETUP ──
+const map = L.map('map', { zoomControl: false }).setView([20.5937, 78.9629], 5);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap',
+  maxZoom: 19,
+}).addTo(map);
+
+// My location marker
+let myMarker = null;
+let myAccCircle = null;
+
+function setUserLocation(lat, lng, acc) {
+  state.userLat = lat;
+  state.userLng = lng;
+
+  const icon = L.divIcon({
+    html: `<div class="my-loc-pulse"></div>`,
+    iconSize: [18,18],
+    iconAnchor: [9,9],
+    className: '',
+  });
+
+  if (myMarker) {
+    myMarker.setLatLng([lat, lng]);
+    if (myAccCircle) myAccCircle.setLatLng([lat, lng]).setRadius(acc || 20);
+  } else {
+    myMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 })
+      .bindPopup('<b>You are here</b>').addTo(map);
+    if (acc) {
+      myAccCircle = L.circle([lat, lng], { radius: acc, color: '#4d9eff', fillColor: '#4d9eff', fillOpacity: 0.08, weight: 1 }).addTo(map);
+    }
+    map.setView([lat, lng], 14);
+  }
+
+  document.getElementById('gps-status').textContent = 'Live GPS';
+  checkZones(lat, lng);
+}
+
+function requestLocation() {
+  if (!navigator.geolocation) {
+    document.getElementById('gps-status').textContent = 'Not supported';
+    showToast('⚠️', 'GPS Not Available', 'Geolocation is not supported in this browser.', 'exit-toast');
+    return;
+  }
+  document.getElementById('gps-status').textContent = 'Locating...';
+  navigator.geolocation.getCurrentPosition(
+    pos => setUserLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
+    err => {
+      document.getElementById('gps-status').textContent = 'Permission denied';
+      showToast('⚠️', 'Location Denied', 'Please allow location access to use geofencing.', 'exit-toast');
+    }
+  );
+
+  if (state.watchId) navigator.geolocation.clearWatch(state.watchId);
+  state.watchId = navigator.geolocation.watchPosition(
+    pos => setUserLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
+    null,
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+  );
+}
+
+// ── MAP CLICK ──
+document.getElementById('map-hint').classList.add('hide');
+map.on('click', function(e) {
+  if (!state.addingZone) return;
+  state.pendingZoneLatLng = e.latlng;
+  updatePendingPreview(e.latlng);
+});
+
+let pendingCircle = null;
+let pendingMarker = null;
+
+function updatePendingPreview(latlng) {
+  const radius = parseInt(document.getElementById('radius-range').value);
+  if (pendingCircle) { pendingCircle.remove(); pendingMarker.remove(); }
+  pendingCircle = L.circle(latlng, {
+    radius,
+    color: state.selectedColor,
+    fillColor: state.selectedColor,
+    fillOpacity: 0.15,
+    weight: 2,
+    dashArray: '6,4',
+  }).addTo(map);
+  pendingMarker = L.circleMarker(latlng, {
+    radius: 6,
+    color: state.selectedColor,
+    fillColor: state.selectedColor,
+    fillOpacity: 1,
+    weight: 2,
+  }).addTo(map);
+}
+
+// ── ADD ZONE FLOW ──
+function startAddingZone() {
+  state.addingZone = true;
+  document.getElementById('create-form').style.display = 'block';
+  document.getElementById('zone-list').style.display = 'none';
+  document.getElementById('map-hint').classList.remove('hide');
+  map.getContainer().style.cursor = 'crosshair';
+}
+
+function cancelAdd() {
+  state.addingZone = false;
+  state.pendingZoneLatLng = null;
+  if (pendingCircle) { pendingCircle.remove(); pendingMarker.remove(); pendingCircle = null; pendingMarker = null; }
+  document.getElementById('create-form').style.display = 'none';
+  document.getElementById('zone-list').style.display = 'block';
+  document.getElementById('map-hint').classList.add('hide');
+  map.getContainer().style.cursor = '';
+}
+
+function confirmZone() {
+  const name = document.getElementById('zone-name').value.trim() || 'Zone ' + (state.zones.length + 1);
+  const radius = parseInt(document.getElementById('radius-range').value);
+  const color = state.selectedColor;
+
+  if (!state.pendingZoneLatLng) {
+    showToast('📌', 'Place Zone First', 'Click on the map to choose a location for this zone.', 'exit-toast');
+    return;
+  }
+
+  const zone = {
+    id: Date.now(),
+    name,
+    lat: state.pendingZoneLatLng.lat,
+    lng: state.pendingZoneLatLng.lng,
+    radius,
+    color,
+    inside: false,
+    layer: null,
+    markerLayer: null,
+  };
+
+  zone.layer = L.circle([zone.lat, zone.lng], {
+    radius,
+    color,
+    fillColor: color,
+    fillOpacity: 0.12,
+    weight: 2,
+  }).bindPopup(`<b>${name}</b><br>Radius: ${radius}m`).addTo(map);
+
+  zone.markerLayer = L.circleMarker([zone.lat, zone.lng], {
+    radius: 6, color, fillColor: color, fillOpacity: 1, weight: 2,
+  }).addTo(map);
+
+  if (pendingCircle) { pendingCircle.remove(); pendingMarker.remove(); pendingCircle = null; pendingMarker = null; }
+
+  state.zones.push(zone);
+  cancelAdd();
+  document.getElementById('zone-name').value = '';
+
+  renderZoneList();
+  updateStats();
+
+  if (state.userLat) checkZones(state.userLat, state.userLng);
+  showToast('✅', 'Zone Created', `"${name}" is now active (${radius}m radius)`, 'enter-toast');
+}
+
+// ── ZONE LIST RENDER ──
+function renderZoneList() {
+  const list = document.getElementById('zone-list');
+  const empty = document.getElementById('empty-zones');
+  if (state.zones.length === 0) {
+    empty.style.display = 'flex';
+    document.getElementById('zone-count').textContent = '0';
+    return;
+  }
+  empty.style.display = 'none';
+  document.getElementById('zone-count').textContent = state.zones.length;
+
+  list.innerHTML = '';
+  list.appendChild(empty);
+
+  state.zones.forEach(zone => {
+    const card = document.createElement('div');
+    card.className = 'zone-card';
+    card.id = 'zone-card-' + zone.id;
+    card.style.setProperty('--zone-color', zone.color);
+    card.innerHTML = `
+      <div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:${zone.color};border-radius:3px 0 0 3px;"></div>
+      <div class="zone-card-top">
+        <div class="zone-name" style="color:${zone.color}">${zone.name}</div>
+        <div class="zone-badge ${zone.inside ? 'badge-inside' : 'badge-outside'}">${zone.inside ? '● Inside' : '○ Outside'}</div>
+      </div>
+      <div class="zone-meta">
+        <span>📍 ${zone.radius}m radius</span>
+        <span style="font-size:10px;color:var(--muted)">${zone.lat.toFixed(4)}, ${zone.lng.toFixed(4)}</span>
+      </div>
+      <div class="zone-actions">
+        <button class="zone-btn" onclick="flyToZone(${zone.id})">🗺 View</button>
+        <button class="zone-btn" onclick="deleteZone(${zone.id})" style="color:var(--accent2);">🗑 Remove</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+function flyToZone(id) {
+  const zone = state.zones.find(z => z.id === id);
+  if (zone) map.flyTo([zone.lat, zone.lng], 15, { duration: 1 });
+}
+
+function deleteZone(id) {
+  const idx = state.zones.findIndex(z => z.id === id);
+  if (idx === -1) return;
+  const zone = state.zones[idx];
+  zone.layer.remove();
+  zone.markerLayer.remove();
+  state.zones.splice(idx, 1);
+  renderZoneList();
+  updateStats();
+}
+
+// ── GEOFENCE CHECK ──
+function distanceMeter(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2-lat1)*Math.PI/180;
+  const dLng = (lng2-lng1)*Math.PI/180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function checkZones(lat, lng) {
+  state.zones.forEach(zone => {
+    const dist = distanceMeter(lat, lng, zone.lat, zone.lng);
+    const nowInside = dist <= zone.radius;
+    if (nowInside && !zone.inside) {
+      zone.inside = true;
+      triggerEvent('enter', zone, dist);
+    } else if (!nowInside && zone.inside) {
+      zone.inside = false;
+      triggerEvent('exit', zone, dist);
+    }
+  });
+  renderZoneList();
+  updateStats();
+}
+
+function triggerEvent(type, zone, dist) {
+  state.eventCount++;
+  const isEnter = type === 'enter';
+  const icon = isEnter ? '🟢' : '🔴';
+  const label = isEnter ? `Entered "${zone.name}"` : `Left "${zone.name}"`;
+  const time = new Date().toLocaleTimeString();
+
+  // Add to log
+  const logEl = document.getElementById('notif-list');
+  document.getElementById('no-notifs').style.display = 'none';
+
+  const item = document.createElement('div');
+  item.className = 'notif-item ' + (isEnter ? 'enter' : 'exit');
+  item.innerHTML = `
+    <div class="notif-icon ${isEnter ? 'enter-icon' : 'exit-icon'}">${icon}</div>
+    <div class="notif-content">
+      <div class="notif-title">${label}</div>
+      <div class="notif-zone" style="color:${zone.color}">${zone.name} · ${Math.round(dist)}m from center</div>
+      <div class="notif-time">${time}</div>
+    </div>
+  `;
+  logEl.insertBefore(item, logEl.firstChild);
+
+  // Toast
+  showToast(icon, label, `Distance: ${Math.round(dist)}m · ${time}`, isEnter ? 'enter-toast' : 'exit-toast');
+
+  // Browser notification
+  if (Notification.permission === 'granted') {
+    new Notification(label, { body: `Zone: ${zone.name} · ${time}`, icon: '🛡️' });
+  }
+
+  updateStats();
+}
+
+// ── TOAST ──
+function showToast(icon, title, sub, cls) {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = 'toast ' + cls;
+  toast.innerHTML = `
+    <div class="toast-icon">${icon}</div>
+    <div class="toast-body">
+      <div class="toast-title">${title}</div>
+      <div class="toast-sub">${sub}</div>
+    </div>
+    <button class="toast-close" onclick="this.parentElement.remove()">×</button>
+  `;
+  container.appendChild(toast);
+  setTimeout(() => toast.style.transition = 'opacity 0.4s', 2800);
+  setTimeout(() => toast.style.opacity = '0', 3000);
+  setTimeout(() => toast.remove(), 3400);
+}
+
+// ── CONTROLS ──
+function updateRadius(val) {
+  document.getElementById('radius-display').textContent = val >= 1000 ? (val/1000).toFixed(1)+'km' : val+'m';
+  if (state.pendingZoneLatLng) updatePendingPreview(state.pendingZoneLatLng);
+}
+
+function selectColor(el) {
+  document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+  el.classList.add('selected');
+  state.selectedColor = el.dataset.color;
+  if (state.pendingZoneLatLng) updatePendingPreview(state.pendingZoneLatLng);
+}
+
+function clearNotifs() {
+  const list = document.getElementById('notif-list');
+  list.innerHTML = `<div class="no-notifs" id="no-notifs">🔔<br><br>No activity yet.<br>Add zones and move your<br>location to see events here.</div>`;
+}
+
+function updateStats() {
+  document.getElementById('stat-zones').textContent = state.zones.length;
+  document.getElementById('stat-inside').textContent = state.zones.filter(z => z.inside).length;
+  document.getElementById('stat-events').textContent = state.eventCount;
+}
+
+// ── SIMULATE ──
+function simulateEnter() {
+  if (state.zones.length === 0) {
+    showToast('⚠️', 'No Zones', 'Create a zone first before simulating.', 'exit-toast');
+    return;
+  }
+  const zone = state.zones[0];
+  // Move user to zone center
+  const simLat = zone.lat + 0.0005;
+  const simLng = zone.lng + 0.0005;
+  setUserLocation(simLat, simLng, 15);
+  showToast('🧪', 'Simulation', `Moved you inside "${zone.name}"`, 'enter-toast');
+}
+
+function simulateExit() {
+  if (state.zones.length === 0) {
+    showToast('⚠️', 'No Zones', 'Create a zone first before simulating.', 'exit-toast');
+    return;
+  }
+  const zone = state.zones[0];
+  // Move user far from zone
+  const simLat = zone.lat + 0.05;
+  const simLng = zone.lng + 0.05;
+  setUserLocation(simLat, simLng, 15);
+  showToast('🧪', 'Simulation', `Moved you outside "${zone.name}"`, 'exit-toast');
+}
+
+// ── INIT ──
+window.addEventListener('load', () => {
+  // Request notification permission
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+  // Auto locate
+  requestLocation();
+  updateStats();
+});
+</script>
+</body>
+</html>
